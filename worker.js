@@ -92,7 +92,7 @@ onmessage = async e => {
    const d=f.get(e.data.path), shape=d.shape;
    const v=shape.length===2?d.value:d.slice([[e.data.index,e.data.index+1],[],[]]);
    if(!v || typeof v.length!=='number' || v.length!==shape[shape.length-1]*shape[shape.length-2]) throw new Error('The frame could not be decoded. The file compression or layout may be unsupported.');
-   const data=Float64Array.from(v);postMessage({type:'frame',width:shape.at(-1),height:shape.at(-2),data},[data.buffer]);
+   const data=Float64Array.from(v);postMessage({type:'frame',requestId:e.data.requestId,index:e.data.index,path:e.data.path,width:shape.at(-1),height:shape.at(-2),data},[data.buffer]);
   }
- } catch(err) {postMessage({type:'error',message:stage+': '+(err.message||String(err))});}
+ } catch(err) {postMessage({type:'error',requestId:e.data.type==='frame'?e.data.requestId:null,message:stage+': '+(err.message||String(err))});}
 };

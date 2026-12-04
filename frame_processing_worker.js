@@ -37,7 +37,7 @@ function frameAt(d,index,n){
 }
 function exampleMarker(v){return v===-2147483648||v===2147483646||v===2147483647;}
 function valid(v,exclude,invalidValue,saturationThreshold){return Number.isFinite(v)&&(!exclude||(v!==-2147483648&&v!==2147483646&&v!==2147483647))&&(invalidValue==null||v!==invalidValue)&&(saturationThreshold==null||v<saturationThreshold);}
-function niceName(fallback,operation){const base=(fallback||'detector').replace(/\.h(?:df)?5$/i,'').replace(/[^a-zA-Z0-9_.-]+/g,'_').slice(0,100);return base+'_'+operation+'.h5';}
+function pairNames(fallback,operation){const base=(fallback||'detector').replace(/\.h(?:df)?5$/i,'').replace(/(?:_data_\d+|_master)$/i,'').replace(/[^a-zA-Z0-9_.-]+/g,'_').slice(0,100) || 'detector';const stem=base+'_'+operation;return {data:stem+'_data_000001.h5',master:stem+'_master.h5'};}
 async function inspect(m){
  await initialize();closeMounts();const A=openSlot(m.fileA,'a',m.extraA),B=m.fileB?openSlot(m.fileB,'b',m.extraB):null;
  const datasetsA=listImages(A),datasetsB=B?listImages(B):[];postMessage({type:'inspected',datasetsA,datasetsB});
@@ -66,16 +66,27 @@ async function run(m){
  }
  metadata.example_markers_observed=markersEncountered;metadata.example_markers_included=unexcludedMarkers;
  postMessage({type:'progress',done:op==='subtract'?2:(m.end-m.start+1),total:op==='subtract'?2:(m.end-m.start+1),stage:'Saving HDF5'});
- const path='/derived_result.h5';let out;
+ const names=pairNames(m.fileA.name,op);metadata.output_data_file=names.data;metadata.output_master_file=names.master;metadata.output_frame_shape=[1,a.height,a.width];const path='/derived_result.h5',masterPath='/derived_master.h5';let out, master;
  try{
   try{mod.FS.unlink(path)}catch(_){}
   out=new h5.File(path,'w');out.create_group('entry');const entry=out.get('/entry');entry.create_group('data');entry.create_group('processing');const dg=out.get('/entry/data'),proc=out.get('/entry/processing');
   dg.create_dataset({name:'data',data:result,shape:[1,a.height,a.width]});
   proc.create_dataset({name:'valid_count',data:counts,shape:[a.height,a.width]});
   proc.create_attribute('description_json',JSON.stringify(metadata));out.close();out=null;
-  const bytes=mod.FS.readFile(path);if(bytes.length<8||bytes[0]!==137||bytes[1]!==72||bytes[2]!==68||bytes[3]!==70)throw Error('Output did not have the expected HDF5 signature.');
-  try{mod.FS.unlink(path)}catch(_){}
-  postMessage({type:'complete',bytes,frame:result,width:a.width,height:a.height,validCount:counts,markersEncountered,unexcludedMarkers,fileName:niceName(m.fileA.name,op)},[bytes.buffer,result.buffer,counts.buffer]);
- }finally{if(out)try{out.close()}catch(_){}closeMounts();}
+  const bytes=mod.FS.readFile(path);if(bytes.length<8||bytes[0]!==137||bytes[1]!==72||bytes[2]!==68||bytes[3]!==70)throw Error('Output data did not have the expected HDF5 signature.');
+  // The new master is deliberately minimal: a genuine HDF5 external link to
+  // the exact data filename plus processing provenance. It does not claim to
+  // contain the source detector's geometry, calibration, mask or exposure.
+  try{mod.FS.unlink(masterPath)}catch(_){}
+  master=new h5.File(masterPath,'w');master.create_group('entry');const me=master.get('/entry');me.create_group('data');me.create_group('processing');
+  const md=master.get('/entry/data'),mp=master.get('/entry/processing');
+  const linkStatus=md.create_external_link(names.data,'/entry/data/data','data_000001');
+  if(typeof linkStatus==='number' && linkStatus<0)throw Error('Could not create the external link in the derived master file.');
+  mp.create_attribute('description_json',JSON.stringify(metadata));
+  master.close();master=null;
+  const masterBytes=mod.FS.readFile(masterPath);if(masterBytes.length<8||masterBytes[0]!==137||masterBytes[1]!==72||masterBytes[2]!==68||masterBytes[3]!==70)throw Error('Output master did not have the expected HDF5 signature.');
+  try{mod.FS.unlink(path)}catch(_){}try{mod.FS.unlink(masterPath)}catch(_){}
+  postMessage({type:'complete',bytes,masterBytes,frame:result,width:a.width,height:a.height,validCount:counts,markersEncountered,unexcludedMarkers,fileName:names.data,masterFileName:names.master},[bytes.buffer,masterBytes.buffer,result.buffer,counts.buffer]);
+ }finally{if(out)try{out.close()}catch(_){}if(master)try{master.close()}catch(_){}closeMounts();}
 }
 if(typeof self!=='undefined')self.onmessage=async e=>{let m=e.data||{};try{if(m.type==='inspect')await inspect(m);else if(m.type==='run')await run(m);else throw Error('Unknown processing request.')}catch(err){postMessage({type:'error',message:err.message||String(err)});try{closeMounts()}catch(_){}}};
