@@ -44,10 +44,10 @@ $('loadFiles').onclick=()=>{
     let meta=m.metadata;window.activeMetadata=meta;badMask=meta.badMask||null;badMaskWidth=meta.maskWidth||0;badMaskHeight=meta.maskHeight||0;$('maskBad').checked=false;if(Number.isFinite(meta.saturationValue)&&!$('saturationThreshold').value)$('saturationThreshold').value=meta.saturationValue;
     if(!meta.supplied)$('masterMeta').textContent='No master file selected. Mask and corrections not applied.';
     else if(meta.error)$('masterMeta').textContent='Master file could not be read: '+meta.error+'. Image may still open. Mask and corrections not applied.';
-    else {let info='Master opened. ';if(meta.beamX!==null&&meta.beamY!==null)info+=`Stored beam centre: (${fmt(meta.beamX)}, ${fmt(meta.beamY)}) px. `;info+=meta.badMask?'A detector mask is available; enable it below to apply.':meta.maskFound?'Detector mask could not be read. ':'No supported detector mask found. ';info+='No corrections applied.';if(!(masterPrefix&&dataPrefix))info+=' File pairing is not verified.';$('masterMeta').textContent=info}
+    else {let info='Master opened. ';if(meta.beamX!==null&&meta.beamY!==null)info+=`Stored beam centre: (${fmt(meta.beamX)}, ${fmt(meta.beamY)}) px. `;info+=meta.badMask?'A detector mask is available; enable it below to apply. ':meta.maskFound?'Detector mask could not be read. ':'No supported detector mask found. ';info+='No corrections applied.';if(!(masterPrefix&&dataPrefix))info+=' File pairing is not verified.';$('masterMeta').textContent=info}
     setFrameCount();
    }
-   if(m.type==='frame'){if(m.requestId===frameInFlight)frameInFlight=null;if(m.requestId===frameWanted){w=m.width;h=m.height;pixels=m.data;cx=w/2;cy=h/2;roi=null;spots=[];resetStats();window.frameReady(`Showing frame index ${m.index}.`);status(`Frame index ${m.index} loaded. Stored values shown; no detector corrections applied.`);applyMasks()}pumpFrameRequest()}
+   if(m.type==='frame'){if(m.requestId===frameInFlight)frameInFlight=null;if(m.requestId===frameWanted){w=m.width;h=m.height;pixels=m.data;window.activeFrameIntegerMaximum={data:pixels,value:m.integerMaximum??null};cx=w/2;cy=h/2;roi=null;spots=[];resetStats();window.frameReady(`Showing frame index ${m.index}.`);status(`Frame index ${m.index} loaded. Stored values shown; no detector corrections applied.`);applyMasks()}pumpFrameRequest()}
   };
   status('Starting HDF5 reader and loading compression support…');worker.postMessage({type:'open',dataFile,masterFile});
  }catch(e){status('Could not start reader: '+e.message)}

@@ -1,5 +1,8 @@
 // All detector data remain in the browser worker; only decoder modules are fetched.
 let f, h5wasm, installPlugins, mod;
+// The viewer converts frames to float64, so retain the integer marker for the
+// original typed data separately. Float images have no integer maximum marker.
+function integerMaximum(v){switch(Object.prototype.toString.call(v)){case '[object Uint8Array]':case '[object Uint8ClampedArray]':return 255;case '[object Int8Array]':return 127;case '[object Uint16Array]':return 65535;case '[object Int16Array]':return 32767;case '[object Uint32Array]':return 4294967295;case '[object Int32Array]':return 2147483647;case '[object BigUint64Array]':return Number(18446744073709551615n);case '[object BigInt64Array]':return Number(9223372036854775807n);default:return null}}
 async function initReader() {
   if (mod) return;
   try {
@@ -92,7 +95,7 @@ onmessage = async e => {
    const d=f.get(e.data.path), shape=d.shape;
    const v=shape.length===2?d.value:d.slice([[e.data.index,e.data.index+1],[],[]]);
    if(!v || typeof v.length!=='number' || v.length!==shape[shape.length-1]*shape[shape.length-2]) throw new Error('The frame could not be decoded. The file compression or layout may be unsupported.');
-   const data=Float64Array.from(v);postMessage({type:'frame',requestId:e.data.requestId,index:e.data.index,path:e.data.path,width:shape.at(-1),height:shape.at(-2),data},[data.buffer]);
+   const data=Float64Array.from(v),integerMax=integerMaximum(v);postMessage({type:'frame',requestId:e.data.requestId,index:e.data.index,path:e.data.path,width:shape.at(-1),height:shape.at(-2),data,integerMaximum:integerMax},[data.buffer]);
   }
  } catch(err) {postMessage({type:'error',requestId:e.data.type==='frame'?e.data.requestId:null,message:stage+': '+(err.message||String(err))});}
 };
